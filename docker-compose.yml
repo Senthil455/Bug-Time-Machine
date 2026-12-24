@@ -12,7 +12,10 @@ services:
         condition: service_started
     restart: unless-stopped
     # The API never runs untrusted code in this container; the sandbox
-    # service below does (see EXECUTION_BACKEND=docker).
+    # image does (see EXECUTION_BACKEND=container + Dockerfile.sandbox).
+    # docker.sock is mounted ONLY so the API can spawn sandbox containers;
+    # this is host-equivalent access — restrict it in real deployments
+    # (e.g. a dedicated runner or rootless Docker).
     security_opt:
       - no-new-privileges:true
     read_only: true
@@ -21,6 +24,7 @@ services:
     volumes:
       - btm_work:/work
       - btm_repos:/repos
+      - /var/run/docker.sock:/var/run/docker.sock
 
   # --- optional web dashboard (build frontend/ and serve statically) ---
   frontend:

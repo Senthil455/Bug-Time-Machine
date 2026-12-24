@@ -84,9 +84,13 @@ cp .env.example .env.docker     # set POSTGRES_PASSWORD, API keys, LLM provider
 docker compose up --build       # api :8000 · dashboard :5173 · postgres · redis
 ```
 
-In this profile `EXECUTION_BACKEND=docker`: untrusted repository code runs only
-in the **sandbox container** (non-root user, no network, read-only rootfs,
-CPU/memory/pids limits) — never in the API process.
+In this profile `EXECUTION_BACKEND=container`: untrusted repository code runs only
+in the **sandbox image** (non-root user, no network, read-only rootfs,
+CPU/memory/pids limits) — never in the API process. Build it once first:
+
+```bash
+docker build -f Dockerfile.sandbox -t btm-sandbox:latest .
+```
 
 ---
 
@@ -101,7 +105,7 @@ are ever hardcoded**.
 | `REDIS_URL` | *(empty = in-process cache)* | Shared cache/rate-limit store |
 | `LLM_PROVIDER` | `mock` | `mock` · `openrouter` · `ollama` · `groq` · `openai` (any OpenAI-compatible) |
 | `LLM_API_KEY` / `LLM_BASE_URL` / `LLM_MODEL` | — | Provider credentials (never defaulted) |
-| `EXECUTION_BACKEND` | `local` | `local` subprocess sandbox · `docker` isolated container |
+| `EXECUTION_BACKEND` | `local` | `local` subprocess sandbox · `container` isolated Docker image (`SANDBOX_IMAGE`) |
 | `EXECUTION_TIMEOUT_SECONDS` | `300` | Hard timeout for experiment runs |
 | `ALLOW_REMOTE_GIT_URLS` | `false` | SSRF guard — remote clones are off by default |
 | `AUTH_ENABLED` / `API_KEYS` | `false` / — | API-key auth; **fails closed** when enabled without keys |
@@ -238,7 +242,7 @@ GET    /metrics · GET /benchmarks           dashboard aggregates
 - The mock LLM keeps narratives terse; configure a real provider for richer
   summaries (evidence and conclusions are unaffected).
 - `local` execution backend is a *dev* boundary (restricted env + timeouts);
-  production must use `docker`.
+  production must use `container` (build `Dockerfile.sandbox` first).
 - Remote git URLs are disabled by default; enable `ALLOW_REMOTE_GIT_URLS` only
   with a trusted network path.
 

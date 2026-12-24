@@ -75,6 +75,21 @@ def test_methodology_is_documented(sample_repo, after_log, ground_truth):
         assert isinstance(cand["signals"], dict)
 
 
+def test_explanation_is_readable_and_deduplicated(sample_repo, after_log, ground_truth):
+    """The explanation must not repeat the same file name multiple times."""
+    correlator, _ = _setup(sample_repo, after_log, ground_truth)
+    result = correlator.correlate(limit=5)
+    top = result["top_candidate"]
+
+    assert (
+        "diff touches files in the failure stack trace (acme_auth/middleware.py)"
+        in top["explanation"]
+    )
+    # No tripled file names anywhere in the explanation.
+    for token in ("acme_auth/middleware.py", "enforce_mfa_policy"):
+        assert top["explanation"].count(token) == 1
+
+
 def test_no_evidence_means_insufficient(sample_repo, ground_truth):
     """Without stack/timing evidence the correlator must not name a culprit."""
     ga = GitArchaeologist(sample_repo, use_cache=False)

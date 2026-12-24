@@ -47,7 +47,10 @@ with sync_playwright() as p:
     )
     page.on(
         "requestfailed",
-        lambda req: failed_requests.append(f"{req.method} {req.url} :: {req.failure}"),
+        lambda req: failed_requests.append(f"{req.method} {req.url} :: {req.failure}")
+        # SSE streams are intentionally aborted when the page navigates away.
+        if not (req.url.endswith("/events") and "ERR_ABORTED" in (req.failure or ""))
+        else None,
     )
 
     for name, route in ROUTES:

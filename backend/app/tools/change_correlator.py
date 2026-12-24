@@ -286,11 +286,21 @@ class ChangeCorrelator:
                 "insufficient evidence for causation."
             )
         parts: list[str] = []
-        if signals.get("stack_overlap"):
-            shown = ", ".join(matched_files[:3])
-            parts.append(f"diff touches files appearing in the failure stack trace ({shown})")
-        if signals.get("file_overlap"):
-            parts.append(f"diff modifies failing files ({', '.join(matched_files[:3])})")
+        # Deduplicate while preserving order: the same file can match both
+        # the stack trace and the failing-files signal.
+        files_seen = list(dict.fromkeys(matched_files))
+        if signals.get("stack_overlap") and signals.get("file_overlap"):
+            parts.append(
+                "diff touches files in the failure stack trace "
+                f"({', '.join(files_seen[:3])})"
+            )
+        elif signals.get("stack_overlap"):
+            parts.append(
+                "diff touches files appearing in the failure stack trace "
+                f"({', '.join(files_seen[:3])})"
+            )
+        elif signals.get("file_overlap"):
+            parts.append(f"diff modifies failing files ({', '.join(files_seen[:3])})")
         if signals.get("symbol_overlap"):
             parts.append(
                 f"changed functions overlap with error sites ({', '.join(matched_symbols[:5])})"

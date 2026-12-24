@@ -252,8 +252,10 @@ class ReproductionLab:
             "--read-only",
             "--tmpfs", "/tmp:rw,noexec,nosuid,size=64m",  # noqa: S108 - hardened tmpfs
             "--mount", f"type=bind,src={cwd},dst=/work,readonly",
+            "-e", "PYTHONDONTWRITEBYTECODE=1",
+            "-e", "HOME=/tmp",                 # read-only rootfs: no /home writes
             "-w", "/work",
-            "python:3.12-slim",
+            settings.sandbox_image,
             *argv,
         ]
         try:

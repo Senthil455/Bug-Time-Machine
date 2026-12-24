@@ -70,6 +70,9 @@ class Settings(BaseSettings):
     # "container" requires Docker; "local" uses a locked-down subprocess
     # (still isolated from the main process, with resource limits where supported).
     execution_backend: str = "local"
+    # Image used by the container backend to run untrusted repo tests.
+    # Build it with: docker build -f Dockerfile.sandbox -t btm-sandbox:latest .
+    sandbox_image: str = "btm-sandbox:latest"
     # Interpreter used to run target-repo tests locally. Empty => the Python
     # running this backend (dev installs include pytest). In production set it
     # to an interpreter that has the target project's test dependencies, or use
