@@ -34,12 +34,17 @@ def _ensure_sample_repo() -> None:
     import subprocess
     import sys
 
-    subprocess.run(
+    proc = subprocess.run(
         [sys.executable, str(REPO_ROOT / "datasets" / "build_sample_incident.py")],
-        check=True,
         cwd=REPO_ROOT,
         capture_output=True,
+        text=True,
     )
+    if proc.returncode != 0:
+        raise RuntimeError(
+            "sample dataset build failed "
+            f"(exit {proc.returncode}):\n{proc.stdout}\n{proc.stderr}"
+        )
 
 
 _ensure_sample_repo()

@@ -27,9 +27,12 @@ Usage:
 from __future__ import annotations
 
 import json
+import os
 import shutil
+import stat
 import subprocess
 import sys
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -450,6 +453,29 @@ def build_logs(shas: dict[str, str]) -> dict[str, str]:
     return {"before": str(LOGS / "app_before.log"), "after": str(LOGS / "app_after.log")}
 
 
+def rmtree_retry(path: Path, attempts: int = 6) -> bool:
+    """Windows-safe recursive delete.
+
+    Freshly created git objects can be transiently locked (antivirus /
+    indexer), so clear read-only bits and retry before giving up.
+    """
+    for attempt in range(attempts):
+        try:
+            shutil.rmtree(path)
+            return True
+        except FileNotFoundError:
+            return True
+        except OSError:
+            for root, _dirs, files in os.walk(path, topdown=False):
+                for name in files:
+                    try:
+                        os.chmod(os.path.join(root, name), stat.S_IWRITE)
+                    except OSError:
+                        pass
+            time.sleep(0.25 * (attempt + 1))
+    return not path.exists()
+
+
 def main() -> int:
     shas = build_repo()
     logs = build_logs(shas)
@@ -458,7 +484,7 @@ def main() -> int:
     def run_tests(rev: str) -> int:
         tmp = SAMPLE / f".verify_{rev[:7]}"
         if tmp.exists():
-            shutil.rmtree(tmp)
+            rmtree_retry(tmp)
         subprocess.run(
             ["git", "clone", "--quiet", str(REPO), str(tmp)],
             check=True,
@@ -471,7 +497,7 @@ def main() -> int:
             capture_output=True,
             text=True,
         )
-        shutil.rmtree(tmp, ignore_errors=True)
+        rmtree_retry(tmp)
         return proc.returncode
 
     before_rc = run_tests(shas["c1_initial"])
