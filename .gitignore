@@ -1,0 +1,38 @@
+# --- secrets & local env ------------------------------------------------
+.env
+.env.docker
+*.pem
+*.key
+
+# --- python -------------------------------------------------------------
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# --- databases ----------------------------------------------------------
+*.db
+*.sqlite3
+*.db-journal
+
+# --- runtime artifacts (disposable experiment workspaces, uploads) ------
+.workspaces/
+uploads/
+
+
+# --- node ---------------------------------------------------------------
+node_modules/
+frontend/dist/
+*.tsbuildinfo
+
+# --- editors / OS -------------------------------------------------------
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
