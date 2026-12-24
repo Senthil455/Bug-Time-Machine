@@ -25,6 +25,9 @@ htmlcov/
 .workspaces/
 uploads/
 
+# --- generated sample repository (rebuilt deterministically) ------------
+datasets/sample_incident/repo/
+
 
 # --- node ---------------------------------------------------------------
 node_modules/

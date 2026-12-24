@@ -1,0 +1,19 @@
+# --- reproduction sandbox image ----------------------------------------
+# Untrusted repository code is executed ONLY inside this container:
+# non-root user, no network, read-only rootfs, CPU/memory/pids limits.
+FROM python:3.12-slim
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system sandbox \
+    && useradd --system --gid sandbox --home-dir /work sandbox
+
+# Minimal tooling for Python test suites (no project secrets, no SSH keys).
+RUN pip install --no-cache-dir pytest pytest-timeout
+
+WORKDIR /work
+USER sandbox
+
+# No default command: the runner overrides entrypoint per invocation.
+CMD ["sleep", "infinity"]
