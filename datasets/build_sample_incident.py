@@ -33,7 +33,7 @@ import stat
 import subprocess
 import sys
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -43,7 +43,7 @@ REPO = SAMPLE / "repo"
 LOGS = SAMPLE / "logs"
 
 # Fixed base date so commit SHAs are deterministic.
-BASE = datetime(2026, 2, 1, 9, 0, 0, tzinfo=timezone.utc)
+BASE = datetime(2026, 2, 1, 9, 0, 0, tzinfo=UTC)
 
 
 def git(*args: str, cwd: Path, env: dict | None = None) -> str:
@@ -496,6 +496,7 @@ def main() -> int:
             cwd=tmp,
             capture_output=True,
             text=True,
+            check=False,  # return code is the verification signal
         )
         rmtree_retry(tmp)
         return proc.returncode
