@@ -1,0 +1,33 @@
+{
+  "scenario": "acme_auth_mfa_regression",
+  "last_known_working_sha": "4a95035ba777e2e199290401bd614a811185fa36",
+  "first_failing_sha": "42b89d68143a3eae7b43878f714d5f320cdd7ab7",
+  "expected_suspect_sha": "42b89d68143a3eae7b43878f714d5f320cdd7ab7",
+  "expected_suspect_file": "acme_auth/middleware.py",
+  "expected_suspect_function": "enforce_mfa_policy",
+  "expected_exception": "KeyError",
+  "expected_exception_message": "mfa_enrolled",
+  "expected_endpoint": "POST /api/login -> HTTP 500",
+  "unrelated_commits": [
+    "0b1bceda3b6b6d9724128b8986326d6cd021d8e8",
+    "ec333a3f32c67ef4c4cebb8fb6e63dc146438537",
+    "4ec0ee62145426826f3229ca9d1f2c8c8f00f4d4",
+    "69f80d417b2ce3dc2964da16d3d933c1e2cfea14"
+  ],
+  "commit_shas": {
+    "c1_initial": "4a95035ba777e2e199290401bd614a811185fa36",
+    "c2_docs": "0b1bceda3b6b6d9724128b8986326d6cd021d8e8",
+    "c3_rate_limiter": "ec333a3f32c67ef4c4cebb8fb6e63dc146438537",
+    "c4_views_refactor": "4ec0ee62145426826f3229ca9d1f2c8c8f00f4d4",
+    "c5_mfa_regression": "42b89d68143a3eae7b43878f714d5f320cdd7ab7",
+    "c6_version_bump": "69f80d417b2ce3dc2964da16d3d933c1e2cfea14"
+  },
+  "log_files": {
+    "before": "C:\\Users\\senth\\Downloads\\Projects\\Bug-Time-Machine\\datasets\\sample_incident\\logs\\app_before.log",
+    "after": "C:\\Users\\senth\\Downloads\\Projects\\Bug-Time-Machine\\datasets\\sample_incident\\logs\\app_after.log"
+  },
+  "verification": {
+    "tests_pass_at_last_known_working": true,
+    "tests_fail_at_first_failing": true
+  }
+}

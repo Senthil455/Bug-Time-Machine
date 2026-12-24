@@ -1,0 +1,13 @@
+{
+  "title": "Login endpoint returns HTTP 500 after MFA rollout",
+  "description": "Since this morning, POST /api/login returns HTTP 500 for all valid credentials. Yesterday the same requests returned 200 with a session token. Health checks pass. No infrastructure changes were made.",
+  "severity": "sev2",
+  "reporter": "oncall@acme.example",
+  "repository_location": "C:\\Users\\senth\\Downloads\\Projects\\Bug-Time-Machine\\datasets\\sample_incident\\repo",
+  "known_working_revision": "4ec0ee62145426826f3229ca9d1f2c8c8f00f4d4",
+  "known_failing_revision": "69f80d417b2ce3dc2964da16d3d933c1e2cfea14",
+  "log_files": {
+    "after": "C:\\Users\\senth\\Downloads\\Projects\\Bug-Time-Machine\\datasets\\sample_incident\\logs\\app_after.log",
+    "before": "C:\\Users\\senth\\Downloads\\Projects\\Bug-Time-Machine\\datasets\\sample_incident\\logs\\app_before.log"
+  }
+}
