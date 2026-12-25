@@ -10,6 +10,7 @@ Run headed (default) so a human can complete the Sentry login once.
 from __future__ import annotations
 
 import sys
+import time
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -34,14 +35,21 @@ with sync_playwright() as p:
     print("TITLE:", page.title())
     page.screenshot(path=str(SHOT))
     print("shot:", SHOT)
-    # Keep the browser open for manual login if needed.
+    # Keep the browser open until a human finishes signing in.
     wait_s = 0
     for arg in sys.argv:
         if arg.startswith("--wait="):
             wait_s = int(arg.split("=", 1)[1])
     if wait_s:
-        print(f"waiting {wait_s}s for manual login…")
-        page.wait_for_timeout(wait_s * 1000)
-        print("URL after wait:", page.url)
+        print(f"waiting up to {wait_s}s for manual login…", flush=True)
+        deadline = time.time() + wait_s
+        while time.time() < deadline:
+            page.wait_for_timeout(2_000)
+            if "/auth/login/" not in page.url and "accounts.google.com" not in page.url:
+                break
+        print("URL after wait:", page.url, flush=True)
+        page.wait_for_timeout(4_000)
+        print("URL settled:", page.url, flush=True)
         page.screenshot(path=str(SHOT))
+        print("shot:", SHOT, flush=True)
     context.close()
