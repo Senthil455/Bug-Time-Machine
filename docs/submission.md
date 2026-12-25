@@ -74,9 +74,9 @@ Three full investigations ran against the sample incident and all three complete
 | --- | --- | --- | --- | --- | --- | --- |
 | A (recorded demo) | `5fdaf0ff7a544086aac20a5d6a7ed5ec` | 55 | 16.8 s | 2 (8.9 s + 4.5 s) | 1,160 | 405 |
 | B | `5e2dc261d3dc44a5b41b1ff47df8d6c5` | 96 | 19.6 s | 2 (11.3 s + 3.9 s) | 1,117 | 376 |
-| C | `31d747cfeba54e5c9263f1887cc107a2` | 100 | — | 2 (12.8 s + 4.2 s) | 1,100 | 398 |
+| C | `31d747cfeba54e5c9263f1887cc107a2` | 100+ | 21.0 s | 2 (12.8 s + 4.2 s) | 1,100 | 398 |
 
-- **Latency:** 16.8–19.6 s end-to-end, of which **~78% is model time** (13.4 s of 16.8 s in run A). The second chat call is consistently ~3× faster than the first — the planner prompt is the expensive one.
+- **Latency:** 16.8–21.0 s end-to-end, of which **~78% is model time** (13.4 s of 16.8 s in run A). The second chat call is consistently ~3× faster than the first — the planner prompt is the expensive one.
 - **Tokens:** ~1.1 k input + ~0.4 k output per investigation (≈1.5 k total). Across all six model calls: **3,377 in / 1,179 out = 4,556 tokens**.
 - **Cost:** **$0.00** — the model runs on local Ollama. The same runs on a hosted 1.5B-class model would cost a fraction of a cent; the point of the trace is that you can now *see* the token meter instead of guessing.
 - **Tools:** in run A, `change_correlator` took 1.89 s, `git_archaeologist` 1.47 s, and `log_detective` 5 ms — the waterfall makes it obvious where the non-model time goes.

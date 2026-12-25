@@ -45,11 +45,20 @@ with sync_playwright() as p:
         deadline = time.time() + wait_s
         while time.time() < deadline:
             page.wait_for_timeout(2_000)
-            if "/auth/login/" not in page.url and "accounts.google.com" not in page.url:
+            urls = [pg.url for pg in context.pages]
+            if any(
+                u and "/auth/login/" not in u and "accounts.google.com" not in u
+                for u in urls
+            ):
                 break
-        print("URL after wait:", page.url, flush=True)
         page.wait_for_timeout(4_000)
-        print("URL settled:", page.url, flush=True)
-        page.screenshot(path=str(SHOT))
+        pages = [
+            pg
+            for pg in context.pages
+            if pg.url and "sentry.io" in pg.url and "/auth/login/" not in pg.url
+        ]
+        target = pages[-1] if pages else page
+        print("URL settled:", target.url, flush=True)
+        target.screenshot(path=str(SHOT))
         print("shot:", SHOT, flush=True)
     context.close()
