@@ -111,6 +111,7 @@ are ever hardcoded**.
 | `AUTH_ENABLED` / `API_KEYS` | `false` / — | API-key auth; **fails closed** when enabled without keys |
 | `RATE_LIMIT_PER_MINUTE` | `120` | Sliding-window limit per client |
 | `SENTRY_DSN` | *(empty)* | Optional; without it the app uses local structured JSON logging |
+| `SENTRY_ENVIRONMENT` / `SENTRY_TRACES_SAMPLE_RATE` | `ENVIRONMENT` / `0.2` | Sentry environment tag and trace sampling (use `1.0` only for demos) |
 
 **Mock provider**: the default `mock` LLM keeps development fully offline and
 *deterministic* — hypothesis text is generated from real evidence, never
