@@ -218,6 +218,10 @@ def chat_span(
             "sentry.op": "gen_ai.chat",
             "gen_ai.operation.name": "chat",
             "gen_ai.provider.name": provider,
+            # `gen_ai.model.name` is what Sentry's Models/Agent-Tracing
+            # dashboards group and cost-break by; request/response.model
+            # alone shows up as "unknown model" there.
+            "gen_ai.model.name": model,
             "gen_ai.request.model": model,
         }
         if json_mode:
