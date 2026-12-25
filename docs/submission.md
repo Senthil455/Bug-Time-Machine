@@ -26,6 +26,8 @@ Who it's for: on-call engineers who know *something* broke between two revisions
 
 [▶ Watch the 38-second demo](https://github.com/Senthil455/Bug-Time-Machine/blob/main/docs/media/bug-time-machine-demo.mp4) — recorded from the real UI, no edits: create an incident from the sample repo, start the investigation, watch the live timeline, then tour hypotheses, the reproduction lab and the report.
 
+![Starting an investigation and watching it run](https://raw.githubusercontent.com/Senthil455/Bug-Time-Machine/main/docs/media/demo-preview.gif)
+
 ![Dashboard](https://raw.githubusercontent.com/Senthil455/Bug-Time-Machine/main/docs/media/01-dashboard.png)
 
 ![Recording the incident](https://raw.githubusercontent.com/Senthil455/Bug-Time-Machine/main/docs/media/02-new-incident.png)
