@@ -17,7 +17,13 @@ from app.agent.nodes import BudgetExceeded, InvestigationCancelled, NodeContext
 from app.agent.state import InvestigationState, initial_state
 from app.config import settings
 from app.llm import get_llm
-from app.tracing.sentry import add_breadcrumb, capture_exception, sentry_span
+from app.tracing.sentry import (
+    add_breadcrumb,
+    capture_exception,
+    remove_conversation_id,
+    sentry_span,
+    set_conversation_id,
+)
 from app.utils.logging import get_logger
 
 logger = get_logger(__name__)
@@ -95,6 +101,10 @@ class InvestigationRunner:
 
         self._emit("start", f"Investigation started (mode={mode})", "info", {"mode": mode})
         add_breadcrumb(f"investigation started mode={mode}", investigation_id=self.investigation_id)
+        # Bind this investigation to the active scope: every gen_ai span
+        # (chat/tool + the auto LangGraph invoke_agent span) is stamped with
+        # gen_ai.conversation.id so Sentry's Conversations view groups them.
+        set_conversation_id(self.investigation_id)
 
         try:
             with sentry_span(
@@ -128,6 +138,7 @@ class InvestigationRunner:
             self._emit("error", state["error"], "error")
             final_state = {**state, **{"stage": "failed"}}
         finally:
+            remove_conversation_id()
             _active_runs.pop(self.investigation_id, None)
 
         duration = time.perf_counter() - started

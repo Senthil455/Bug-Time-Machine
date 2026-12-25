@@ -100,11 +100,31 @@ class LLMClient:
         max_tokens: int = 2048,
     ) -> LLMResponse:
         self._calls += 1
-        if self.provider == "mock":
-            return self._mock_chat(messages, json_mode=json_mode)
-        return self._http_chat(
-            messages, json_mode=json_mode, temperature=temperature, max_tokens=max_tokens
-        )
+        # gen_ai.chat span: model, provider, messages in, tokens out.
+        # Usage is recorded only when the provider actually reports it.
+        from app.tracing.sentry import chat_span, record_chat_response
+
+        with chat_span(
+            model=self.model,
+            provider=self.provider,
+            json_mode=json_mode,
+            messages=messages,
+        ) as span:
+            if self.provider == "mock":
+                response = self._mock_chat(messages, json_mode=json_mode)
+            else:
+                response = self._http_chat(
+                    messages, json_mode=json_mode, temperature=temperature, max_tokens=max_tokens
+                )
+            record_chat_response(
+                span,
+                model=response.model,
+                content=response.content,
+                input_tokens=response.input_tokens,
+                output_tokens=response.output_tokens,
+                total_tokens=response.total_tokens,
+            )
+            return response
 
     def chat_structured(
         self,

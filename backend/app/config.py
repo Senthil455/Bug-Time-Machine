@@ -86,7 +86,6 @@ class Settings(BaseSettings):
     # --- Sentry ---
     sentry_dsn: str = ""
     sentry_traces_sample_rate: float = 0.2
-    sentry_profiles_sample_rate: float = 0.0
     sentry_environment: str = ""  # defaults to `environment`
 
     # --- Paths ---

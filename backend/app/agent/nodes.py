@@ -12,7 +12,8 @@ Design rules:
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -34,6 +35,7 @@ from app.tools.git_archaeologist import (
 from app.tools.hypothesis_engine import HypothesisEngine
 from app.tools.log_detective import LogDetective
 from app.tools.reproduction_lab import ReproductionLab
+from app.tracing.sentry import tool_span
 from app.utils.logging import get_logger
 
 logger = get_logger(__name__)
@@ -66,13 +68,21 @@ class NodeContext:
     failed_tool_calls: int = 0
     started_at: float = field(default_factory=lambda: datetime.now().timestamp())
 
-    def tool(self, name: str) -> None:
+    @contextmanager
+    def tool(self, name: str) -> Iterator[None]:
+        """Account for a tool call and span its execution.
+
+        Must be used as `with ctx.tool("name"):` — the gen_ai.execute_tool
+        span then covers exactly the tool work (including early returns).
+        """
         self.cancel_check()
         self.tool_calls += 1
         self.tool_log.append(name)
         if self.tool_calls > self.max_tool_calls:
             raise BudgetExceeded(f"tool call budget exceeded ({self.max_tool_calls})")
         self.emit(stage="tool", message=f"tool:{name}", kind="tool", data={"tool": name})
+        with tool_span(name):
+            yield
 
     def tool_failed(self, name: str) -> None:
         """Record a tool invocation that could not complete."""
@@ -165,36 +175,39 @@ def make_nodes(ctx: NodeContext) -> dict[str, Callable[[InvestigationState], Inv
         repo = (state["incident"].get("repository_location") or "").strip()
         if not repo:
             return state
-        ctx.tool("git_archaeologist")
-        try:
-            # Baseline mode disables the query cache deliberately (measured
-            # inefficiency, still safe); optimized mode uses it.
-            ga = GitArchaeologist(repo, use_cache=(ctx.mode == "optimized"))
-            meta = ga.repo_metadata()
-            state["repo_path"] = str(ga.path)
-            state["repo_meta"] = meta
-            history = ga.commit_history(limit=300)
-            state["history"] = history
-            ctx.emit(
-                stage="repository_inspection",
-                message=f"Repository: {meta['commit_count']} commits on {meta['current_branch']}",
-                data={"commit_count": meta["commit_count"]},
-            )
-            _evidence(
-                state,
-                kind="verified_fact",
-                source="git",
-                summary=(
-                    f"Repository inspected at {ga.path.name}: {meta['commit_count']} commits, "
-                    f"HEAD {meta['head_sha'][:12]}"
-                ),
-                origin={"head_sha": meta["head_sha"], "path": str(ga.path)},
-            )
-        except Exception as exc:  # noqa: BLE001
-            state["repo_path"] = None
-            ctx.tool_failed("git_archaeologist")
-            ctx.note_limitation(state, f"Repository unavailable: {exc}")
-            ctx.emit(stage="repository_inspection", message=str(exc), kind="error")
+        with ctx.tool("git_archaeologist"):
+            try:
+                # Baseline mode disables the query cache deliberately (measured
+                # inefficiency, still safe); optimized mode uses it.
+                ga = GitArchaeologist(repo, use_cache=(ctx.mode == "optimized"))
+                meta = ga.repo_metadata()
+                state["repo_path"] = str(ga.path)
+                state["repo_meta"] = meta
+                history = ga.commit_history(limit=300)
+                state["history"] = history
+                ctx.emit(
+                    stage="repository_inspection",
+                    message=(
+                        f"Repository: {meta['commit_count']} commits "
+                        f"on {meta['current_branch']}"
+                    ),
+                    data={"commit_count": meta["commit_count"]},
+                )
+                _evidence(
+                    state,
+                    kind="verified_fact",
+                    source="git",
+                    summary=(
+                        f"Repository inspected at {ga.path.name}: {meta['commit_count']} commits, "
+                        f"HEAD {meta['head_sha'][:12]}"
+                    ),
+                    origin={"head_sha": meta["head_sha"], "path": str(ga.path)},
+                )
+            except Exception as exc:  # noqa: BLE001
+                state["repo_path"] = None
+                ctx.tool_failed("git_archaeologist")
+                ctx.note_limitation(state, f"Repository unavailable: {exc}")
+                ctx.emit(stage="repository_inspection", message=str(exc), kind="error")
         return state
 
     def investigate_logs(state: InvestigationState) -> InvestigationState:
@@ -204,41 +217,41 @@ def make_nodes(ctx: NodeContext) -> dict[str, Callable[[InvestigationState], Inv
             if log_path:
                 ctx.note_limitation(state, f"Log file not found: {log_path}")
             return state
-        ctx.tool("log_detective")
-        detective = LogDetective()
-        try:
-            detective.ingest_file(log_path)
-        except OSError as exc:
-            ctx.tool_failed("log_detective")
-            ctx.note_limitation(state, f"Log file unreadable: {exc}")
-            return state
-        summary = detective.error_summary()
-        state["log_summary"] = summary
-        ctx.emit(
-            stage="log_investigation",
-            message=(
-                f"Parsed {summary['total_lines']} lines; {summary['error_count']} errors, "
-                f"{summary['distinct_error_fingerprints']} distinct fingerprints"
-            ),
-            data=summary["failure_window"],
-        )
-        if summary["error_count"] == 0:
-            ctx.note_limitation(state, "No errors found in the provided logs.")
-        _evidence(
-            state,
-            kind="observed_event",
-            source="log",
-            summary=(
-                f"Log analysis: {summary['error_count']} error event(s), earliest at "
-                f"{(summary.get('failure_window') or {}).get('first_error_at')}"
-            ),
-            origin={
-                "log_path": str(log_path),
-                "fingerprint_groups": summary["distinct_error_fingerprints"],
-            },
-            excerpt=truncate(str(summary.get("error_groups", [])[:2]), 3_000),
-            occurred_at=(summary.get("failure_window") or {}).get("first_error_at"),
-        )
+        with ctx.tool("log_detective"):
+            detective = LogDetective()
+            try:
+                detective.ingest_file(log_path)
+            except OSError as exc:
+                ctx.tool_failed("log_detective")
+                ctx.note_limitation(state, f"Log file unreadable: {exc}")
+                return state
+            summary = detective.error_summary()
+            state["log_summary"] = summary
+            ctx.emit(
+                stage="log_investigation",
+                message=(
+                    f"Parsed {summary['total_lines']} lines; {summary['error_count']} errors, "
+                    f"{summary['distinct_error_fingerprints']} distinct fingerprints"
+                ),
+                data=summary["failure_window"],
+            )
+            if summary["error_count"] == 0:
+                ctx.note_limitation(state, "No errors found in the provided logs.")
+            _evidence(
+                state,
+                kind="observed_event",
+                source="log",
+                summary=(
+                    f"Log analysis: {summary['error_count']} error event(s), earliest at "
+                    f"{(summary.get('failure_window') or {}).get('first_error_at')}"
+                ),
+                origin={
+                    "log_path": str(log_path),
+                    "fingerprint_groups": summary["distinct_error_fingerprints"],
+                },
+                excerpt=truncate(str(summary.get("error_groups", [])[:2]), 3_000),
+                occurred_at=(summary.get("failure_window") or {}).get("first_error_at"),
+            )
         return state
 
     def reconstruct_timeline(state: InvestigationState) -> InvestigationState:
@@ -376,83 +389,82 @@ def make_nodes(ctx: NodeContext) -> dict[str, Callable[[InvestigationState], Inv
             state["correlation"] = None
             return state
 
-        ctx.tool("change_correlator")
+        with ctx.tool("change_correlator"):
+            # Candidate window: commits between known boundaries (the change set
+            # between working and failing states), else full history.
+            candidates = history
+            if wk and fl:
+                try:
+                    ga = GitArchaeologist(state["repo_path"], use_cache=(ctx.mode == "optimized"))
+                    between = ga.commits_between(wk["sha"], fl["sha"])
+                    if between:
+                        candidates = between
+                        ctx.emit(
+                            stage="change_correlation",
+                            message=(
+                                f"Restricted analysis to {len(between)} commit(s) between "
+                                f"{wk['short_sha']} and {fl['short_sha']}"
+                            ),
+                        )
+                except Exception as exc:  # noqa: BLE001
+                    ctx.tool_failed("git_archaeologist")
+                    ctx.note_limitation(state, f"Boundary range query failed: {exc}")
 
-        # Candidate window: commits between known boundaries (the change set
-        # between working and failing states), else full history.
-        candidates = history
-        if wk and fl:
-            try:
-                ga = GitArchaeologist(state["repo_path"], use_cache=(ctx.mode == "optimized"))
-                between = ga.commits_between(wk["sha"], fl["sha"])
-                if between:
-                    candidates = between
-                    ctx.emit(
-                        stage="change_correlation",
-                        message=(
-                            f"Restricted analysis to {len(between)} commit(s) between "
-                            f"{wk['short_sha']} and {fl['short_sha']}"
-                        ),
-                    )
-            except Exception as exc:  # noqa: BLE001
-                ctx.tool_failed("git_archaeologist")
-                ctx.note_limitation(state, f"Boundary range query failed: {exc}")
+            # Failure timing from logs.
+            first_seen = None
+            stack_locations: list[dict[str, Any]] = []
+            keywords: list[str] = []
+            if log_summary:
+                window = log_summary.get("failure_window") or {}
+                if window.get("first_error_at"):
+                    first_seen = datetime.fromisoformat(window["first_error_at"])
+                stack_locations = extract_stack_locations(log_summary)
+                keywords = failure_keywords(log_summary)
 
-        # Failure timing from logs.
-        first_seen = None
-        stack_locations: list[dict[str, Any]] = []
-        keywords: list[str] = []
-        if log_summary:
-            window = log_summary.get("failure_window") or {}
-            if window.get("first_error_at"):
-                first_seen = datetime.fromisoformat(window["first_error_at"])
-            stack_locations = extract_stack_locations(log_summary)
-            keywords = failure_keywords(log_summary)
+            # Symbol extraction: optimized mode only diffs the boundary candidates;
+            # baseline mode diffs every commit (deliberately less efficient).
+            if ctx.mode == "baseline":
+                to_diff = history
+            else:
+                to_diff = candidates[:12]
+            by_sha: dict[str, dict[str, set[str]]] = {}
+            for c in to_diff:
+                try:
+                    diff = _diff_for(state, c["sha"], ctx)
+                    syms = extract_symbols_from_diff(diff)
+                    by_sha[c["sha"]] = {"symbols": syms["functions"] | syms["classes"]}
+                except Exception as exc:  # noqa: BLE001
+                    logger.debug("symbol_extraction_failed for %s: %s", c["sha"][:8], exc)
+                    continue
 
-        # Symbol extraction: optimized mode only diffs the boundary candidates;
-        # baseline mode diffs every commit (deliberately less efficient).
-        if ctx.mode == "baseline":
-            to_diff = history
-        else:
-            to_diff = candidates[:12]
-        by_sha: dict[str, dict[str, set[str]]] = {}
-        for c in to_diff:
-            try:
-                diff = _diff_for(state, c["sha"], ctx)
-                syms = extract_symbols_from_diff(diff)
-                by_sha[c["sha"]] = {"symbols": syms["functions"] | syms["classes"]}
-            except Exception as exc:  # noqa: BLE001
-                logger.debug("symbol_extraction_failed for %s: %s", c["sha"][:8], exc)
-                continue
-
-        correlator = ChangeCorrelator(
-            candidates,
-            failure_first_seen=first_seen,
-            stack_locations=stack_locations,
-            error_keywords=keywords,
-            failing_files=[s.get("file", "") for s in stack_locations if s.get("file")],
-            changed_functions_by_sha=by_sha,
-        )
-        result = correlator.correlate(limit=10)
-        state["correlation"] = result
-        ctx.emit(
-            stage="change_correlation",
-            message=result.get("conclusion", ""),
-            data={
-                "insufficient_evidence": result.get("insufficient_evidence"),
-                "top": (result.get("top_candidate") or {}).get("short_sha"),
-            },
-        )
-        _evidence(
-            state,
-            kind="correlation",
-            source="correlation",
-            summary=result.get("conclusion", ""),
-            origin={
-                "candidates": [c["short_sha"] for c in result.get("candidates", [])][:10],
-                "methodology": result.get("methodology", {}),
-            },
-        )
+            correlator = ChangeCorrelator(
+                candidates,
+                failure_first_seen=first_seen,
+                stack_locations=stack_locations,
+                error_keywords=keywords,
+                failing_files=[s.get("file", "") for s in stack_locations if s.get("file")],
+                changed_functions_by_sha=by_sha,
+            )
+            result = correlator.correlate(limit=10)
+            state["correlation"] = result
+            ctx.emit(
+                stage="change_correlation",
+                message=result.get("conclusion", ""),
+                data={
+                    "insufficient_evidence": result.get("insufficient_evidence"),
+                    "top": (result.get("top_candidate") or {}).get("short_sha"),
+                },
+            )
+            _evidence(
+                state,
+                kind="correlation",
+                source="correlation",
+                summary=result.get("conclusion", ""),
+                origin={
+                    "candidates": [c["short_sha"] for c in result.get("candidates", [])][:10],
+                    "methodology": result.get("methodology", {}),
+                },
+            )
         return state
 
     def generate_hypotheses(state: InvestigationState) -> InvestigationState:
@@ -556,44 +568,47 @@ def make_nodes(ctx: NodeContext) -> dict[str, Callable[[InvestigationState], Inv
                 kind="authorization",
             )
             return state
-        ctx.tool("reproduction_lab")
-        plan = plans[0]  # bound cost: validate the strongest hypothesis first
-        try:
-            lab = ReproductionLab(state["repo_path"])
-            result = lab.compare(
-                revision_a=plan["revision_a"],
-                revision_b=plan.get("revision_b"),
-                test_command=plan["test_command"],
-                investigation_id=str(state["incident"].get("id", "adhoc")),
-            )
-            payload = result.to_dict()
-            payload["hypothesis_id"] = plan.get("hypothesis_id")
-            state["experiment_results"] = [payload]
-            ctx.emit(
-                stage="controlled_reproduction",
-                message=(
-                    f"Reproduction result: {result.reproduction} "
-                    f"(exit A={result.run_a.exit_code}, "
-                    f"B={result.run_b.exit_code if result.run_b else 'n/a'}, "
-                    f"repo untouched={result.repository_untouched})"
-                ),
-                data={"reproduction": result.reproduction},
-            )
-            _evidence(
-                state,
-                kind="validated" if result.reproduction == "reproduces" else "observed_event",
-                source="experiment",
-                summary=(
-                    f"Experiment: tests at {plan['revision_a'][:12]} vs "
-                    f"{str(plan.get('revision_b'))[:12]} => {result.reproduction}"
-                ),
-                origin={"test_command": plan["test_command"], "reproduction": result.reproduction},
-                excerpt=scrub_artifact(result.run_a.stdout + result.run_a.stderr, 3_000),
-            )
-        except Exception as exc:  # noqa: BLE001 - experiment must not kill the run
-            ctx.tool_failed("reproduction_lab")
-            ctx.note_limitation(state, f"Experiment failed to run: {exc}")
-            ctx.emit(stage="controlled_reproduction", message=str(exc), kind="error")
+        with ctx.tool("reproduction_lab"):
+            plan = plans[0]  # bound cost: validate the strongest hypothesis first
+            try:
+                lab = ReproductionLab(state["repo_path"])
+                result = lab.compare(
+                    revision_a=plan["revision_a"],
+                    revision_b=plan.get("revision_b"),
+                    test_command=plan["test_command"],
+                    investigation_id=str(state["incident"].get("id", "adhoc")),
+                )
+                payload = result.to_dict()
+                payload["hypothesis_id"] = plan.get("hypothesis_id")
+                state["experiment_results"] = [payload]
+                ctx.emit(
+                    stage="controlled_reproduction",
+                    message=(
+                        f"Reproduction result: {result.reproduction} "
+                        f"(exit A={result.run_a.exit_code}, "
+                        f"B={result.run_b.exit_code if result.run_b else 'n/a'}, "
+                        f"repo untouched={result.repository_untouched})"
+                    ),
+                    data={"reproduction": result.reproduction},
+                )
+                _evidence(
+                    state,
+                    kind="validated" if result.reproduction == "reproduces" else "observed_event",
+                    source="experiment",
+                    summary=(
+                        f"Experiment: tests at {plan['revision_a'][:12]} vs "
+                        f"{str(plan.get('revision_b'))[:12]} => {result.reproduction}"
+                    ),
+                    origin={
+                        "test_command": plan["test_command"],
+                        "reproduction": result.reproduction,
+                    },
+                    excerpt=scrub_artifact(result.run_a.stdout + result.run_a.stderr, 3_000),
+                )
+            except Exception as exc:  # noqa: BLE001 - experiment must not kill the run
+                ctx.tool_failed("reproduction_lab")
+                ctx.note_limitation(state, f"Experiment failed to run: {exc}")
+                ctx.emit(stage="controlled_reproduction", message=str(exc), kind="error")
         return state
 
     def evaluate_evidence(state: InvestigationState) -> InvestigationState:
