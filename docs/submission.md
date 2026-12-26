@@ -107,15 +107,33 @@ Three full investigations ran against the sample incident and all three complete
 
 ## Traces and Screenshots
 
-Trace of the recorded run — 55 spans, 16.8 s, from `POST /api/v1/investigations/{id}/start` down to the individual git subprocesses:
+All screenshots below are from the live Sentry org (`student-7qi` / `bug-time-machine`), captured from the running app — nothing staged.
 
-[Open trace `5fdaf0ff7a544086aac20a5d6a7ed5ec` in Sentry](https://student-7qi.sentry.io/explore/traces/trace/5fdaf0ff7a544086aac20a5d6a7ed5ec/)
+**Trace of the recorded run** — 55 spans, 16.80 s, from `POST /api/v1/investigations/{id}/start` down to the individual `git` subprocesses. `investigation.run` and the automatic `gen_ai.invoke_agent LangGraph` span both read 16.80 s, with the three forensic tools nested underneath:
 
-<!-- SENTRY_SHOTS_START -->
+![Trace waterfall with gen_ai spans](https://raw.githubusercontent.com/Senthil455/Bug-Time-Machine/main/docs/media/sentry-01-trace-waterfall.png)
 
-<!-- SENTRY_SHOTS_END -->
+[Open this trace in Sentry](https://student-7qi.sentry.io/explore/traces/trace/5fdaf0ff7a544086aac20a5d6a7ed5ec/)
 
-Verification error with an in-app stack frame (`BUG-TIME-MACHINE-1`):
+**AI Spans view (the `Agent Activity` tab)** — this is the panel the challenge asks for: `LLM Calls 2 · Errors 0 · Tokens 1.5K · Cost —`, the used tools (`change_correlator`, `git_archaeologist`, `log_detective`), and each `gen_ai.chat` span with its model, duration and `441 in + 172 out = 613 total` token split. Note the system prompt visible in the Input tab — quoted evidence is explicitly *not* treated as instructions.
+
+![Agent activity with LLM calls, tokens and model](https://raw.githubusercontent.com/Senthil455/Bug-Time-Machine/main/docs/media/sentry-02-trace-agent-activity.png)
+
+**Dashboards → AI Agents → Overview** — six model calls, 4,556 tokens, nine tool calls split evenly across the three tools:
+
+![AI Agents Overview dashboard](https://raw.githubusercontent.com/Senthil455/Bug-Time-Machine/main/docs/media/sentry-04-ai-agents-overview.png)
+
+**AI Agents → Model Details** — this is where the `gen_ai.model.name` fix paid off: one row for `qwen2.5:1.5b`, 6 requests, 0 errors, avg 7.60 s, P95 12.77 s, 3.3K input / 1.1K output tokens, and **Estimated Cost: no data** because the model runs on local Ollama.
+
+![AI Agents Model Details with token breakdown](https://raw.githubusercontent.com/Senthil455/Bug-Time-Machine/main/docs/media/sentry-05-ai-model-details.png)
+
+**AI Agents → Tool Details** — per-tool call counts and durations:
+
+![AI Agents Tool Details](https://raw.githubusercontent.com/Senthil455/Bug-Time-Machine/main/docs/media/sentry-06-ai-tool-details.png)
+
+**The verification error with an in-app stack frame** (`BUG-TIME-MACHINE-1`) — `send_verification_error.py:25 in main`, marked **In App**, with the source lines rendered:
+
+![Issue with in-app stack frame](https://raw.githubusercontent.com/Senthil455/Bug-Time-Machine/main/docs/media/sentry-03-issue-stack-trace.png)
 
 [Open issue BUG-TIME-MACHINE-1](https://student-7qi.sentry.io/issues/7917476901/)
 
